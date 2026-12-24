@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 import yaml
 
@@ -45,8 +46,17 @@ class StateStore:
         except Exception:
             return None
 
+    @contextmanager
+    def _connect_db(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(self.db_path)
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
     def _init_db(self) -> None:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect_db() as conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS order_audit (
@@ -133,7 +143,7 @@ class StateStore:
         status: str,
         note: str = "",
     ) -> None:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect_db() as conn:
             conn.execute(
                 """
                 INSERT INTO order_audit (ts, market, mode, symbol, side, quantity, price, notional, status, note)
@@ -154,7 +164,7 @@ class StateStore:
             )
 
     def get_recent_orders(self, limit: int = 30) -> List[Dict[str, Any]]:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect_db() as conn:
             conn.row_factory = sqlite3.Row
             rows = conn.execute("SELECT * FROM order_audit ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
             return [dict(r) for r in rows]
@@ -162,7 +172,7 @@ class StateStore:
     def save_paper_portfolio(self, market: str, portfolio: Dict[str, Any]) -> None:
         pfile = self.state_dir / f"paper_portfolio_{market}.json"
         pfile.write_text(json.dumps(portfolio, indent=2, ensure_ascii=False), encoding="utf-8")
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect_db() as conn:
             conn.execute(
                 "INSERT INTO equity_snapshots (ts, market, equity, cash, positions_json) VALUES (?, ?, ?, ?, ?)",
                 (
