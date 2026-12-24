@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import math
 import os
@@ -55,11 +56,34 @@ def place_settrade_live_order(symbol: str, side: str, volume: int, price: float)
     return str(res)
 
 
+def _sig_marker_path(store: StateStore, market: str) -> Path:
+    return store.state_dir / f"last_executed_sig_{market}.json"
+
+
+def _already_executed(store: StateStore, market: str, signature: str) -> bool:
+    p = _sig_marker_path(store, market)
+    if not p.exists():
+        return False
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data.get("signature") == signature
+    except Exception:
+        return False
+
+
+def _mark_executed(store: StateStore, market: str, signature: str, mode: str) -> None:
+    p = _sig_marker_path(store, market)
+    p.write_text(json.dumps({"signature": signature, "mode": mode, "ts": time.time()}), encoding="utf-8")
+
+
 def run_set_rebalance_once(store: StateStore, guard: RiskGuard, live_authorized: bool) -> Dict[str, object]:
     market = "set"
     payload = store.load_weights(market)
     if payload is None:
         return {"market": market, "status": "no_weights"}
+
+    if payload.signature and _already_executed(store, market, payload.signature):
+        return {"market": market, "status": "already_executed", "orders": 0}
 
     m_cfg = guard.markets_cfg[market]
     portfolio = store.load_paper_portfolio(market, float(m_cfg["initial_paper_equity"]))
@@ -98,8 +122,10 @@ def run_set_rebalance_once(store: StateStore, guard: RiskGuard, live_authorized:
     has_settrade_creds = bool(os.getenv("SETTRADE_APP_ID") and os.getenv("SETTRADE_APP_SECRET") and os.getenv("SETTRADE_ACCOUNT_NO"))
     mode = "LIVE" if (live_authorized and has_settrade_creds) else "PAPER"
     fee_rate = (float(m_cfg["assumed_fee_bps"]) + float(m_cfg["assumed_slippage_bps"])) / 10000.0
+    max_slice = float(m_cfg["max_order_notional"])
     orders = 0
 
+    pending_orders = []
     for sym in sorted(set(portfolio["positions"].keys()) | set(decision.adjusted_weights.keys())):
         price = prices.get(sym)
         if not price or price <= 0:
@@ -109,11 +135,19 @@ def run_set_rebalance_once(store: StateStore, guard: RiskGuard, live_authorized:
         delta_val = target_val - cur_shares * price
         if abs(delta_val) < float(m_cfg["min_order_notional"]):
             continue
+        if abs(delta_val) > max_slice:
+            delta_val = max_slice if delta_val > 0 else -max_slice
 
         volume = round_board_lot(delta_val / price, board_lot=100)
         if volume < 100:
             continue
         side = "BUY" if delta_val > 0 else "SELL"
+        pending_orders.append((0 if side == "SELL" else 1, sym, side, volume, price))
+
+    pending_orders.sort(key=lambda x: (x[0], x[1]))
+
+    for _, sym, side, volume, price in pending_orders:
+        cur_shares = int(portfolio["positions"].get(sym, 0))
         notional = volume * price
 
         if mode == "PAPER":
@@ -123,6 +157,7 @@ def run_set_rebalance_once(store: StateStore, guard: RiskGuard, live_authorized:
                     continue
                 portfolio["cash"] -= notional + cost
                 portfolio["positions"][sym] = cur_shares + volume
+                filled_vol = volume
             else:
                 sell_vol = min(volume, cur_shares)
                 if sell_vol < 100:
@@ -134,8 +169,9 @@ def run_set_rebalance_once(store: StateStore, guard: RiskGuard, live_authorized:
                     portfolio["positions"].pop(sym, None)
                 else:
                     portfolio["positions"][sym] = rem
+                filled_vol = sell_vol
             portfolio["last_prices"][sym] = price
-            store.record_order(market, mode, sym, side, volume, price, "FILLED_PAPER", "100-share board lot")
+            store.record_order(market, mode, sym, side, filled_vol, price, "FILLED_PAPER", "100-share board lot")
             orders += 1
         else:
             resp = place_settrade_live_order(sym, side, volume, price)
@@ -145,6 +181,8 @@ def run_set_rebalance_once(store: StateStore, guard: RiskGuard, live_authorized:
     pos_val = sum(q * prices.get(s, portfolio["last_prices"].get(s, 0.0)) for s, q in portfolio["positions"].items())
     portfolio["equity"] = float(portfolio["cash"]) + float(pos_val)
     store.save_paper_portfolio(market, portfolio)
+    if payload.signature:
+        _mark_executed(store, market, payload.signature, mode)
     log.info("[set][%s] Done: orders=%d equity=%.2f THB", mode, orders, portfolio["equity"])
     return {"market": market, "mode": mode, "status": "ok", "orders": orders, "equity": portfolio["equity"]}
 

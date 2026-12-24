@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
@@ -48,7 +49,10 @@ class TargetWeightsPayload:
 
     def is_expired(self, now: Optional[datetime] = None) -> bool:
         now = now or datetime.now(timezone.utc)
-        expires = datetime.fromisoformat(self.valid_until)
+        try:
+            expires = datetime.fromisoformat(self.valid_until)
+        except (TypeError, ValueError):
+            return True
         if expires.tzinfo is None:
             expires = expires.replace(tzinfo=timezone.utc)
         return now > expires
@@ -60,10 +64,10 @@ class TargetWeightsPayload:
         if self.regime not in VALID_REGIMES:
             errors.append(f"Unsupported regime: {self.regime}")
         for sym, w in self.weights.items():
-            if not isinstance(w, (int, float)):
+            if isinstance(w, bool) or not isinstance(w, (int, float)):
                 errors.append(f"Non-numeric weight for {sym}")
-            elif w != w:  # NaN check
-                errors.append(f"NaN weight for {sym}")
+            elif not math.isfinite(w):
+                errors.append(f"Non-finite weight for {sym}")
         return errors
 
     def to_dict(self) -> dict:

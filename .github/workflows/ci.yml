@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas numpy pyarrow pyyaml scikit-learn lightgbm fastapi requests
+
+      - name: Syntax check all Python files
+        run: |
+          python -m compileall -q shared services tests
+
+      - name: Validate YAML configs
+        run: |
+          python -c "
+          import glob, yaml
+          for path in sorted(glob.glob('config/*.yaml') + glob.glob('docker-compose*.yml')):
+              with open(path, 'r', encoding='utf-8') as f:
+                  data = yaml.safe_load(f)
+              assert isinstance(data, dict) and data, f'Invalid YAML: {path}'
+              print(f'OK: {path}')
+          "
+
+      - name: Run end-to-end tests
+        env:
+          PYTHONPATH: .
+        run: |
+          python -m unittest discover -s tests -v

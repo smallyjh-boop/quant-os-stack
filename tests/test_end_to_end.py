@@ -156,6 +156,36 @@ class TestQuantOSStack(unittest.TestCase):
         self.assertGreater(r_us["orders"], 0)
         self.assertGreater(r_set["orders"], 0)
 
+        # Verify SET idempotency: running again with same signed weights submits 0 duplicate orders
+        r_set_again = run_set_rebalance_once(store, guard, live_authorized=False)
+        self.assertEqual(r_set_again["status"], "already_executed")
+        self.assertEqual(r_set_again["orders"], 0)
+
+    def test_schema_rejects_non_finite_bool_and_bad_expiry(self) -> None:
+        p_inf = TargetWeightsPayload.create_signed("crypto", {"BTC/USDT": 0.2}, self.secret)
+        p_inf.weights["BTC/USDT"] = float("inf")
+        self.assertTrue(any("Non-finite" in e for e in p_inf.validate_basic()))
+
+        p_bool = TargetWeightsPayload.create_signed("crypto", {"BTC/USDT": 0.2}, self.secret)
+        p_bool.weights["BTC/USDT"] = True  # type: ignore[assignment]
+        self.assertTrue(any("Non-numeric" in e for e in p_bool.validate_basic()))
+
+        p_bad_ts = TargetWeightsPayload.create_signed("crypto", {"BTC/USDT": 0.2}, self.secret)
+        p_bad_ts.valid_until = "not-a-timestamp"
+        self.assertTrue(p_bad_ts.is_expired())
+
+    def test_day_start_equity_rollover(self) -> None:
+        store = StateStore(str(self.data_dir), str(self.config_dir))
+        port = store.load_paper_portfolio("crypto", 10000.0)
+        port["equity"] = 12345.0
+        port["day_start_equity"] = 10000.0
+        port["day_start_date"] = "2000-01-01"
+        store.save_paper_portfolio("crypto", port)
+
+        reloaded = store.load_paper_portfolio("crypto", 10000.0)
+        self.assertEqual(reloaded["day_start_equity"], 12345.0)
+        self.assertNotEqual(reloaded["day_start_date"], "2000-01-01")
+
 
 if __name__ == "__main__":
     unittest.main()

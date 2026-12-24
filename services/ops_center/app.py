@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import os
 from typing import Optional
 
@@ -37,7 +38,7 @@ def send_telegram(text: str) -> bool:
 
 def _verify_token(x_ops_token: Optional[str]) -> None:
     expected = os.getenv("OPS_API_TOKEN", "change_me_ops_token")
-    if x_ops_token != expected:
+    if not x_ops_token or not hmac.compare_digest(x_ops_token, expected):
         raise HTTPException(status_code=401, detail="Invalid X-Ops-Token")
 
 

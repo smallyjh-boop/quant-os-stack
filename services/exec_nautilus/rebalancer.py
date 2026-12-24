@@ -195,6 +195,7 @@ def execute_rebalance_once(
                     portfolio["positions"].pop(sym, None)
                 else:
                     portfolio["positions"][sym] = new_qty
+                qty = sell_qty
             portfolio["last_prices"][sym] = price
             store.record_order(market, mode, sym, side, qty, price, "FILLED_PAPER", "; ".join(decision.reasons))
             executed_orders += 1

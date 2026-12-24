@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hmac
 from typing import Dict, List, Optional, Tuple
 
 from shared.schemas import TargetWeightsPayload
@@ -19,10 +20,11 @@ def is_live_execution_authorized(
     live_confirm_token: str,
     required_token: str,
 ) -> bool:
+    req = required_token.strip()
     return (
         trading_mode.strip().upper() == "LIVE"
-        and bool(required_token.strip())
-        and live_confirm_token.strip() == required_token.strip()
+        and bool(req)
+        and hmac.compare_digest(live_confirm_token.strip(), req)
     )
 
 

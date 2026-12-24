@@ -131,12 +131,15 @@ def train_and_score_wfo(
         latest_df["score"] = model.predict(X_latest)
 
     selected = latest_df.sort_values("score", ascending=False).head(top_k)
-    # Inverse-volatility weighting within Top-K
-    inv_vol = 1.0 / (np.abs(selected["vol_20"].values) + 1.0)
-    raw_w = inv_vol / inv_vol.sum() * max_gross
     weights: Dict[str, float] = {}
-    for sym, w in zip(selected["symbol"].tolist(), raw_w.tolist()):
-        weights[sym] = round(min(float(w), max_single_weight), 6)
+    if not selected.empty:
+        # Inverse-volatility weighting within Top-K
+        inv_vol = 1.0 / (np.abs(selected["vol_20"].values) + 1.0)
+        inv_vol_sum = float(inv_vol.sum())
+        if inv_vol_sum > 0:
+            raw_w = inv_vol / inv_vol_sum * max_gross
+            for sym, w in zip(selected["symbol"].tolist(), raw_w.tolist()):
+                weights[sym] = round(min(float(w), max_single_weight), 6)
 
     metrics = {
         "oos_rank_ic": round(mean_ic, 5),

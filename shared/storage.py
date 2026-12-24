@@ -186,14 +186,20 @@ class StateStore:
 
     def load_paper_portfolio(self, market: str, initial_cash: float) -> Dict[str, Any]:
         pfile = self.state_dir / f"paper_portfolio_{market}.json"
+        today = datetime.now(timezone.utc).date().isoformat()
         if pfile.exists():
-            return json.loads(pfile.read_text(encoding="utf-8"))
+            portfolio = json.loads(pfile.read_text(encoding="utf-8"))
+            if portfolio.get("day_start_date") != today:
+                portfolio["day_start_date"] = today
+                portfolio["day_start_equity"] = float(portfolio.get("equity", initial_cash))
+            return portfolio
         return {
             "market": market,
             "cash": float(initial_cash),
             "equity": float(initial_cash),
             "peak_equity": float(initial_cash),
             "day_start_equity": float(initial_cash),
+            "day_start_date": today,
             "positions": {},
             "last_prices": {},
         }
