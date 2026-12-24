@@ -1,0 +1,40 @@
+services:
+  data-pipeline:
+    build:
+      context: .
+      dockerfile: services/data_pipeline/Dockerfile
+    container_name: quant_data_pipeline
+    profiles: ["research"]
+    env_file: .env
+    environment:
+      HTTP_PROXY: ${GLOBAL_HTTP_PROXY:-}
+      HTTPS_PROXY: ${GLOBAL_HTTPS_PROXY:-}
+      NO_PROXY: "localhost,127.0.0.1,redis,postgres"
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/data
+    networks:
+      - quant_internal
+      - egress_global
+    mem_limit: 3g
+
+  research-engine:
+    build:
+      context: .
+      dockerfile: services/research_engine/Dockerfile
+    container_name: quant_research_engine
+    profiles: ["research"]
+    env_file: .env
+    environment:
+      HTTP_PROXY: ${GLOBAL_HTTP_PROXY:-}
+      HTTPS_PROXY: ${GLOBAL_HTTPS_PROXY:-}
+      NO_PROXY: "localhost,127.0.0.1,redis,postgres"
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - quant_internal
+      - egress_global
+    # 16GB 宿主机建议限制在 8GB 以内，升级 32GB 后可放宽至 18g
+    mem_limit: 8g

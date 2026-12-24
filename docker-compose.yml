@@ -1,0 +1,129 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: quant_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-quant_os}
+      POSTGRES_USER: ${POSTGRES_USER:-quant_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_pg_strong_password}
+      TZ: ${TZ:-Asia/Bangkok}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks:
+      - quant_internal
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-quant_admin} -d ${POSTGRES_DB:-quant_os}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: quant_redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-change_me_redis_strong_password}"]
+    volumes:
+      - ./data/redis:/data
+    networks:
+      - quant_internal
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-change_me_redis_strong_password}", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # 可选 IB Gateway 容器：通过 --profile ibkr 启动
+  ib-gateway:
+    image: ghcr.io/gnzsnz/ib-gateway:stable
+    container_name: quant_ib_gateway
+    profiles: ["ibkr"]
+    restart: unless-stopped
+    environment:
+      TWS_USERID: ${IBKR_USERNAME:-}
+      TWS_PASSWORD: ${IBKR_PASSWORD:-}
+      TRADING_MODE: ${IBKR_TRADING_MODE:-paper}
+      READ_ONLY_API: "no"
+      TIME_ZONE: ${TZ:-Asia/Bangkok}
+      TWOFA_TIMEOUT_ACTION: restart
+    networks:
+      - quant_internal
+      - egress_global
+    mem_limit: 1536m
+
+  exec-nautilus:
+    build:
+      context: .
+      dockerfile: services/exec_nautilus/Dockerfile
+    container_name: quant_exec_nautilus
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HTTP_PROXY: ${GLOBAL_HTTP_PROXY:-}
+      HTTPS_PROXY: ${GLOBAL_HTTPS_PROXY:-}
+      NO_PROXY: "localhost,127.0.0.1,redis,postgres,ib-gateway,ops-center"
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - quant_internal
+      - egress_global
+    mem_limit: 2g
+
+  exec-settrade:
+    build:
+      context: .
+      dockerfile: services/exec_settrade/Dockerfile
+    container_name: quant_exec_settrade
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - quant_internal
+      - egress_th
+    mem_limit: 1g
+
+  ops-center:
+    build:
+      context: .
+      dockerfile: services/ops_center/Dockerfile
+    container_name: quant_ops_center
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:${OPS_PORT:-8088}:8088"
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - quant_internal
+      - egress_global
+    mem_limit: 512m
+
+networks:
+  quant_internal:
+    driver: bridge
+    internal: true
+  egress_global:
+    driver: bridge
+  egress_th:
+    driver: bridge

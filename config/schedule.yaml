@@ -1,0 +1,15 @@
+# 曼谷时间 (UTC+7) 调度参考（可写入宿主机 crontab）
+timezone: Asia/Bangkok
+jobs:
+  crypto_daily_rebalance:
+    cron: "30 7 * * *"
+    description: "每日 07:30 拉取加密日线、推理目标权重并触发执行"
+  set_preopen_rebalance:
+    cron: "15 9 * * 1-5"
+    description: "泰股工作日 09:15 盘前更新数据与权重（开盘后 10:05 限价调仓）"
+  us_preopen_rebalance:
+    cron: "45 20 * * 1-5"
+    description: "美股工作日 20:45 更新数据与权重（开盘 15-30 分钟后分批调仓）"
+  rd_agent_weekly_evolution:
+    cron: "0 10 * * 6"
+    description: "每周六 10:00 错峰运行 RD-Agent 因子挖掘（避免与工作日实盘抢 16GB 内存）"

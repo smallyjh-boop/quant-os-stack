@@ -1,0 +1,8 @@
+pandas>=2.2.0
+pyarrow>=16.0.0
+pyyaml>=6.0.1
+redis>=5.0.0
+ccxt>=4.4.0
+# 启用 NautilusTrader 与 IBKR 实盘时取消注释（构建需 Rust/wheel 支持）：
+# nautilus_trader>=1.210.0
+# ib_insync>=0.9.86

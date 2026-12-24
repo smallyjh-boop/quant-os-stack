@@ -1,0 +1,68 @@
+# 三市场高流动性标的池配置
+crypto:
+  exchange: binance
+  timeframe: 1d
+  quote_currency: USDT
+  top_k: 5
+  symbols:
+    - BTC/USDT
+    - ETH/USDT
+    - SOL/USDT
+    - BNB/USDT
+    - XRP/USDT
+    - ADA/USDT
+    - AVAX/USDT
+    - LINK/USDT
+    - DOGE/USDT
+    - SUI/USDT
+    - DOT/USDT
+    - UNI/USDT
+    - AAVE/USDT
+    - LTC/USDT
+    - NEAR/USDT
+
+us:
+  venue: IBKR
+  timeframe: 1d
+  currency: USD
+  top_k: 6
+  symbols:
+    - SPY
+    - QQQ
+    - AAPL
+    - MSFT
+    - NVDA
+    - AMZN
+    - GOOGL
+    - META
+    - AVGO
+    - JPM
+    - LLY
+    - XOM
+    - UNH
+    - GLD
+    - TLT
+
+set:
+  venue: SETTRADE
+  timeframe: 1d
+  currency: THB
+  board_lot: 100
+  top_k: 5
+  # 仅选择 SET50 高流动性与防御型核心标的（避免冷门小盘流动性陷阱）
+  symbols:
+    - PTT
+    - PTTEP
+    - ADVANC
+    - AOT
+    - BBL
+    - KBANK
+    - SCB
+    - CPALL
+    - BDMS
+    - SCC
+    - GULF
+    - CPN
+    - MINT
+    - TISCO
+    - KTB
